@@ -13,7 +13,11 @@ not a new geometry identity or an access credential. Open the normal model view 
 the browser session. Builds and inspect provide short URLs automatically (up to 64 occurrences);
 `cad viewer --links ID` lists occurrences of an already built model without measuring. Browser
 Quick Edit includes short URLs for its selected model references. A link selects an occurrence,
-face or edge in the current document; missing or ambiguous references are refused. Unnamed
+face or edge in the current document; missing or ambiguous references are refused.
+A short link first sends its selection to an already open matching Viewer over BroadcastChannel.
+If accepted, the landing tab attempts to close and the Viewer attempts to focus. If no Viewer
+answers, the model opens in that tab. Browser restrictions can prevent automatic focus or closure;
+in that case the landing tab stays lightweight and tells the user the selection was sent. Unnamed
 ordinal references are not stable across topology changes. Vertices are not selectable here.
 
 This app is the browser host of `@cad/ui/file-viewer`, not the owner of

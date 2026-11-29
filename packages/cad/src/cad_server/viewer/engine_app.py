@@ -132,6 +132,51 @@ def bounce_page(location):
             f'<body><a href="{target}">Open CAD</a></body></html>\n').encode('utf-8')
 
 
+def reference_handoff_page(destination):
+    """Offer a selection to a matching Viewer before opening a second full app.
+
+    The browser can deny focus or close for windows opened by external programs.
+    In that case this lightweight page keeps an explicit link to the model.
+    """
+    nonce = secrets.token_urlsafe(18)
+    # destination contains a validated UUID and percent-encoded selector. JSON
+    # is still escaped for a script element, and the anchor for an HTML attribute.
+    encoded = json.dumps(destination).replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')
+    target = html.escape(destination, quote=True)
+    script = """
+const target = TARGET;
+let channel, timer, settled = false;
+function openModel() {
+  if (settled) return;
+  settled = true;
+  clearTimeout(timer);
+  if (channel) channel.close();
+  location.replace(target);
+}
+try {
+  const url = new URL(target, location.origin);
+  const requestId = NONCE;
+  channel = new BroadcastChannel("text-to-cad-part-links-v1");
+  channel.addEventListener("message", event => {
+    if (settled || event.data?.type !== "accepted" || event.data.requestId !== requestId) return;
+    settled = true;
+    clearTimeout(timer);
+    channel.close();
+    document.getElementById("status").textContent = "Selection sent to the open CAD Viewer. You can close this tab.";
+    window.close();
+  });
+  timer = setTimeout(openModel, 450);
+  channel.postMessage({type: "handoff", requestId, documentId: url.pathname.slice(1),
+    selector: decodeURIComponent(url.hash.slice("#select=".length))});
+} catch { openModel(); }
+""".replace("TARGET", encoded).replace("NONCE", json.dumps(nonce))
+    body = ('<!doctype html><html><head><meta charset="utf-8"><meta name="referrer" content="no-referrer">'
+            '<title>CAD</title></head><body><p id="status">Opening CAD reference…</p>'
+            f'<a href="{target}">Open model here</a>'
+            f'<script nonce="{nonce}">{script}</script></body></html>')
+    return body.encode("utf-8"), f"default-src 'none'; script-src 'nonce-{nonce}'; frame-ancestors 'self'"
+
+
 class DocumentResponse:
     """Adapt the engine's socket-shaped writer to the application's response, in process: one of the
     engine's own document reads (``route``: ``/api/doc/<id>...``, ``/api/v1/look...``, which
@@ -501,9 +546,10 @@ class EngineApp:
             destination = target(registry.state, request.path[3:]) if registry is not None else None
             if destination is None:
                 return response.send_json(404, {'error': 'CAD reference link not found'})
-            return response.send_bytes(200, bounce_page(destination), 'text/html; charset=utf-8',
+            body, policy = reference_handoff_page(destination)
+            return response.send_bytes(200, body, 'text/html; charset=utf-8',
                                        [('referrer-policy', 'no-referrer'),
-                                        ('content-security-policy', "default-src 'none'; frame-ancestors 'self'")])
+                                        ('content-security-policy', policy)])
         if request.path == '/api/v1/local/reference-links' and request.method == 'POST':
             from cad_server.engine.short_links import links
 
