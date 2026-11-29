@@ -20,11 +20,12 @@ export async function referenceLinks(context: PromptContext): Promise<string[]> 
   const rows: string[] = [];
   for (const [id, refs] of documents) {
     const base = window.location.origin + '/' + id + '?token=' + encodeURIComponent(link);
+    rows.push('view: ' + base);
     for (const ref of refs) {
       // Match Python urllib.parse.quote(..., safe=''), including Markdown delimiters.
       const selector = encodeURIComponent(ref).replace(/[!'()*]/g,
         character => '%' + character.charCodeAt(0).toString(16).toUpperCase());
-      rows.push(ref + ' -> ' + base + '#select=' + selector);
+      rows.push(ref + ' -> #select=' + selector);
     }
   }
   return rows;

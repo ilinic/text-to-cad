@@ -975,7 +975,7 @@ def _write(model: Any, plan: list, tree: Any, signature: tuple, report: dict[str
     _WRITTEN[key] = _Written(signature, xbf, kept, tree.closure, made_from, xbf=data, parameters=tree.parameters)
     from cad.engine.refs import build_occurrence_refs
 
-    report["object_refs"] = build_occurrence_refs(made_from, report["facts"]["parts"])
+    report["object_refs"] = build_occurrence_refs(made_from)
     report["id"] = model.id
     report["source"] = model.source
 
@@ -1034,10 +1034,10 @@ def _taken_outputs(model: Any, report: dict[str, Any], log: Callable[[str], None
     from cad.engine.refs import build_occurrence_refs, occurrence_refs
 
     record = current().get(model.id) or {}
-    if "object_refs" in record:
+    if isinstance(record.get("object_refs"), list):
         report["object_refs"] = record["object_refs"]
     elif written.tree is not None:
-        report["object_refs"] = build_occurrence_refs(written.tree, (record.get("facts") or {}).get("parts", 0))
+        report["object_refs"] = build_occurrence_refs(written.tree)
     else:
         source = held(model.script, model.name)
         report["object_refs"] = occurrence_refs(source.structure) if source is not None else []

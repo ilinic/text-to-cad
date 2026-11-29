@@ -655,14 +655,9 @@ def placed_facts(facts: dict[str, Any], matrix: list[float]) -> dict[str, Any]:
 
 # Compact object lists use the same spelling as Copy Prompt and inspect.
 # No topology measurement, and no face/edge catalogue is included.
-OBJECT_LINK_LIMIT = 64
-
-
-def occurrence_refs(structure: dict[str, Any], limit: int | None = OBJECT_LINK_LIMIT) -> list[str] | None:
+def occurrence_refs(structure: dict[str, Any]) -> list[str]:
     if not structure.get("tree"):
         return []
-    if limit is not None and len(structure.get("instances") or []) > limit:
-        return None
     root = structure_tree(structure)
     result = []
     for node in root.walk():
@@ -670,15 +665,11 @@ def occurrence_refs(structure: dict[str, Any], limit: int | None = OBJECT_LINK_L
             ref = owner_text(root, node)
             if ref:
                 result.append(ref)
-                if limit is not None and len(result) > limit:
-                    return None
     return result
 
 
-def build_occurrence_refs(tree: Any, count: int) -> list[str] | None:
+def build_occurrence_refs(tree: Any) -> list[str]:
     """The names of a build's occurrences, without constructing topology maps."""
-    if count > OBJECT_LINK_LIMIT:
-        return None
     from cad.engine.document import Assembly
 
     def visit(prototype: Any, name: str) -> dict[str, Any]:
@@ -691,10 +682,13 @@ def build_occurrence_refs(tree: Any, count: int) -> list[str] | None:
     return occurrence_refs({"tree": visit(tree.root, tree.root.name)})
 
 
-def reference_links(url: str, selectors: list[str]) -> list[dict[str, str]]:
-    """Use the document's existing signed page address; only its fragment varies."""
+def reference_fragment(ref: str) -> str:
+    """An encoded selection action, ready to append to the unchanged document URL."""
     from urllib.parse import quote
 
-    base = url.partition("#")[0]
-    return [{"ref": ref, "url": base + "#select=" + quote(ref, safe="")}
-            for ref in selectors if ref]
+    return "#select=" + quote(ref, safe="")
+
+
+def reference_fragments(selectors: list[str]) -> dict[str, str]:
+    """No repeated document URL, no extra geometry or server requests."""
+    return {ref: reference_fragment(ref) for ref in selectors if ref}

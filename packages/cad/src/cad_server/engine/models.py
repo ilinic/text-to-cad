@@ -210,13 +210,12 @@ class Models:
                 server = self.register_page(ident)
                 report["url"] = self.url(server, ident)
                 object_refs = report.pop("object_refs", None)
-                if report is root:
-                    if object_refs is None:
-                        report["objectLinksOmitted"] = True
-                    elif object_refs:
-                        from cad.engine.refs import reference_links
+                if report is root and object_refs:
+                    from cad.engine.refs import reference_fragments
 
-                        report["objectLinks"] = reference_links(report["url"], object_refs)
+                    # The engine does not know which chat has seen a previous build.
+                    # Always keep the result self-contained, but never repeat the signed URL.
+                    report["objectLinks"] = reference_fragments(object_refs)
                 if (report.get("cache") or {}).get("unreadable"):
                     self.cache.remove(ident)  # this build found its cache file broken: the idle save writes it again
                 self.cache.touch(ident)

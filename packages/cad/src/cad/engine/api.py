@@ -1085,10 +1085,6 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
     structure = get("")
     if Path(str(structure.get("path", ""))).suffix.lower() in (".step", ".stp"):
         version = structure["version"]  # the rest of this inspection must describe the same STEP
-    def object_links(selectors: list[str]) -> dict[str, str]:
-        url = served.get("url")
-        return {row["ref"]: row["url"] for row in refs.reference_links(url, selectors)} if url else {}
-
     if query in ("summary", "structure"):
         closure = structure.get("closure")
         if isinstance(path, Path) and path.suffix.lower() == ".xbf":
@@ -1096,11 +1092,9 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
 
             closure = previous.of(path)
         summary = _summary(structure, path, get, ident, progress, measured=query == "summary")
-        object_refs = refs.occurrence_refs(structure)
-        if object_refs is None:
-            summary["objectLinksOmitted"] = True
-        else:
-            summary["objectLinks"] = object_links(object_refs)
+        if served.get("url"):
+            summary["url"] = served["url"]
+            summary["objectLinks"] = refs.reference_fragments(refs.occurrence_refs(structure))
         return {"summary": summary, "closure": closure}
     if ref is None:
         if not structure.get("closure"):
@@ -1129,10 +1123,16 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
         found.append({"ref": hit.ref, "path": hit.path, "part": prototype["name"],
                       "key": prototype["key"], "kind": hit.kind, "ordinal": hit.ordinal, "name": hit.name,
                       **refs.placed_facts(facts, matrix)})
-    linked = object_links([hit.ref for hit in hits if hit.kind != "vertex"])
+    # Keep the established single-object geometry result shape. For multiple
+    # hits, the first selectable row carries the shared URL; all carry fragments.
+    url = served.get("url")
+    first = True
     for row, hit in zip(found, hits):
-        if hit.ref in linked:
-            row["url"] = linked[hit.ref]
+        if url and hit.kind != "vertex":
+            row["fragment"] = refs.reference_fragment(hit.ref)
+            if first:
+                row["url"] = url
+                first = False
     return found[0] if len(found) == 1 else found
 
 

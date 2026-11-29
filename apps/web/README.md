@@ -11,9 +11,9 @@ before. Python scripts are never documents. There is no hosted deployment.
 Object links keep the original signed document page URL, with a percent-encoded canonical
 CAD Reference in its `#select=` fragment. The path and query stay identical for the same
 document, so the Viewer can handle fragment changes without reloading geometry. Builds and
-inspect supply URLs automatically for small models (up to 64 occurrences);
-`cad viewer --links ID` lists all occurrences of an existing model without measuring.
-Browser Quick Edit adds ready URLs for its selected model references. There is no separate
+inspect supply the shared signed page URL once, plus ready-encoded fragments for occurrences
+without a fixed count limit. `cad viewer --links ID` recovers the same compact list without measuring.
+Browser Quick Edit adds the shared URL and fragments for its selected model references. There is no separate
 alias registry, redirect route or automatic tab closure. The browser or chat host controls
 whether a link opens a new tab. A link selects an occurrence, face or edge in the current
 document; missing or ambiguous references are refused. Unnamed ordinal references are not

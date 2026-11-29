@@ -138,14 +138,14 @@ def main(argv=None, *, prog=DEFAULT_PROG):
         # The meshing pool starts with the first page, not with the engine (every build starts
         # that): started now, it warms while the browser opens. CAD_VIEWER_WARM=0 skips it.
         if object_links:
-            from cad.engine.refs import occurrence_refs, reference_links
+            from cad.engine.refs import occurrence_refs, reference_fragments
             for document in answer.get('documents') or []:
                 ident = document['id']
                 read = request({'op': 'read', 'route': f'/api/doc/{ident}', 'fresh': True})
                 if not read or not 200 <= read.get('status', 0) < 300:
                     raise ValueError('could not read the document structure')
-                selectors = occurrence_refs(json.loads(read['body']), limit=None) or []
-                document['links'] = reference_links(document['url'], selectors)
+                selectors = occurrence_refs(json.loads(read['body']))
+                document['links'] = reference_fragments(selectors)
         elif os.environ.get('CAD_VIEWER_WARM', '').strip() != '0':
             request({'op': 'warm'})
     except (OSError, ValueError, Failure) as error:
@@ -154,8 +154,9 @@ def main(argv=None, *, prog=DEFAULT_PROG):
         print(json.dumps(answer), flush=True)
     elif object_links:
         for document in answer.get('documents') or []:
-            for row in document['links']:
-                print(f"{row['ref']} -> {row['url']}", flush=True)
+            print(f"view: {document['url']}", flush=True)
+            for ref, fragment in document['links'].items():
+                print(f"{ref} -> {fragment}", flush=True)
     else:
         # The page of each file named, a line each; the home's when none is.
         for url in [document['url'] for document in answer.get('documents') or []] or [answer['url']]:
