@@ -1741,6 +1741,18 @@ class Daemon:
                 send({"failed": "this engine has no application host"})
             else:
                 send(application.launch(request) if op == "viewer" else application.endpoint())
+        elif op == "short_links":
+            from .short_links import links
+
+            ident = request.get("id")
+            if not isinstance(ident, str) or not is_id(ident):
+                send({"failed": "invalid document id"})
+                return
+            server = self.serve(request)
+            try:
+                send({"ok": True, "links": links(ident, request.get("refs"), server.url)})
+            except (OSError, ValueError) as error:
+                send({"failed": str(error)})
         elif op == "read":
             # A document's JSON read in the engine's own vocabulary (``/api/doc/<id>...``,
             # ``cad/engine/serve.py``'s, which its HTTP API, ``/api/v1``, answers its pages from),

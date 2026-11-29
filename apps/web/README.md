@@ -8,6 +8,14 @@ model's id, or a file's id once a launcher (or the page itself) registers it, de
 the file's canonical path. `/` is the home: the library alone, the documents opened or built
 before. Python scripts are never documents. There is no hosted deployment.
 
+Object links use `/r/<short-id>`: a persistent alias for the engine's original CAD Reference,
+not a new geometry identity or an access credential. Open the normal model view once to establish
+the browser session. Builds and inspect provide short URLs automatically (up to 64 occurrences);
+`cad viewer --links ID` lists occurrences of an already built model without measuring. Browser
+Quick Edit includes short URLs for its selected model references. A link selects an occurrence,
+face or edge in the current document; missing or ambiguous references are refused. Unnamed
+ordinal references are not stable across topology changes. Vertices are not selectable here.
+
 This app is the browser host of `@cad/ui/file-viewer`, not the owner of
 the shared CAD interface.
 

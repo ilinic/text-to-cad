@@ -13,6 +13,7 @@ import hashlib
 import hmac
 import html
 import io
+import json
 import os
 import secrets
 import threading
@@ -409,6 +410,17 @@ class EngineApp:
         linked = named(request.query.get('token', ''))
         offered = {named(bearer), linked}
         session = saved if saved and standing(self.token, 'session', saved) == 'ok' else ''
+        # SameSite=Strict withholds the cookie on a link opened from another app.
+        # Bounce once without looking up the alias or granting access. The second,
+        # same-origin navigation still has to pass the normal credential gate.
+        if (_navigation(request) and request.path.startswith('/r/')
+                and request.header('sec-fetch-site') in ('cross-site', 'same-site')
+                and 'open' not in request.query and 'ok' not in offered):
+            from cad_server.engine.short_links import _ALIAS
+            if _ALIAS.fullmatch(request.path[3:]):
+                return response.send_bytes(200, bounce_page(request.path + '?open=1'),
+                                           'text/html; charset=utf-8', [('referrer-policy', 'no-referrer'),
+                                           ('content-security-policy', "default-src 'none'; frame-ancestors 'self'")])
         if 'ok' not in offered and not session:
             return self._refused(request, response, 'expired' in offered)
         if 'ok' not in offered and request.header('sec-fetch-site') not in ('', 'same-origin', 'none'):
@@ -481,6 +493,32 @@ class EngineApp:
             # Each page load renews it, and any request once it is a day old, so a tab left open
             # keeps it too: 30 days from the last use.
             response.also = (*response.also, self._session_cookie())
+        if request.method == 'GET' and request.path.startswith('/r/'):
+            from cad_server.engine.registry import current
+            from cad_server.engine.short_links import target
+
+            registry = current()
+            destination = target(registry.state, request.path[3:]) if registry is not None else None
+            if destination is None:
+                return response.send_json(404, {'error': 'CAD reference link not found'})
+            return response.send_bytes(200, bounce_page(destination), 'text/html; charset=utf-8',
+                                       [('referrer-policy', 'no-referrer'),
+                                        ('content-security-policy', "default-src 'none'; frame-ancestors 'self'")])
+        if request.path == '/api/v1/local/reference-links' and request.method == 'POST':
+            from cad_server.engine.short_links import links
+
+            # This endpoint is past the normal Host and session gates; accept only
+            # JSON, not a cross-origin form submission.
+            if request.header('content-type').split(';')[0].strip().lower() != 'application/json':
+                return response.send_json(415, {'error': 'JSON required'})
+            try:
+                payload = json.loads(request.body())
+                ident = payload['id']
+                if not isinstance(ident, str) or not is_id(ident) or not (self.server.holds(ident) or self.server.file_of(ident)):
+                    raise ValueError('document not found')
+                return response.send_json(200, {'links': links(ident, payload['refs'], self.server.url)})
+            except (OSError, ValueError, TypeError, KeyError) as error:
+                return response.send_json(400, {'error': str(error)})
         if request.path == '/mcp' and self.session_factory is not None:
             return self.mcp().handle(request, response)
         if request.method == 'GET' and is_id(request.path[1:]) and self.server.holds(request.path[1:]):

@@ -231,6 +231,12 @@ the first of these you have:
    open the page there yourself, and give the person the link as well.
 3. Neither: give the person the link, to open in their browser.
 
+When describing specific objects, use Markdown links with the ready-to-use short viewer URLs
+returned by the build, inspect or Quick Edit. Copy the URL unchanged; translate or shorten the label.
+Do not inspect geometry just to make links or enumerate faces and edges. Reuse known links. If an
+existing model's object links are missing, run `cad viewer --links ID` once. A short link needs the
+browser session established by the ordinary model view link; it is not an access credential.
+
 The page follows every run of the model. A file you export is a download: give its path. Showing is
 for the person: to check your own work, review with `cad <type> snapshot`, never a screenshot
 of the page. If it fails to launch, say so.

@@ -651,3 +651,41 @@ def placed_facts(facts: dict[str, Any], matrix: list[float]) -> dict[str, Any]:
         found["box"] = {"min": [min(c[axis] for c in corners) for axis in range(3)],
                         "max": [max(c[axis] for c in corners) for axis in range(3)]}
     return found
+
+
+# Compact object lists use the same spelling as Copy Prompt and inspect.
+# No topology measurement, and no face/edge catalogue is included.
+OBJECT_LINK_LIMIT = 64
+
+
+def occurrence_refs(structure: dict[str, Any], limit: int | None = OBJECT_LINK_LIMIT) -> list[str] | None:
+    if not structure.get("tree"):
+        return []
+    if limit is not None and len(structure.get("instances") or []) > limit:
+        return None
+    root = structure_tree(structure)
+    result = []
+    for node in root.walk():
+        if node.parts():
+            ref = owner_text(root, node)
+            if ref:
+                result.append(ref)
+                if limit is not None and len(result) > limit:
+                    return None
+    return result
+
+
+def build_occurrence_refs(tree: Any, count: int) -> list[str] | None:
+    """The names of a build's occurrences, without constructing topology maps."""
+    if count > OBJECT_LINK_LIMIT:
+        return None
+    from cad.engine.document import Assembly
+
+    def visit(prototype: Any, name: str) -> dict[str, Any]:
+        if not isinstance(prototype, Assembly):
+            return {"name": name, "prototype": 0}
+        return {"name": name, "children": [
+            visit(component.prototype, component.name or component.prototype.name or f"{name}.{at}")
+            for at, component in enumerate(prototype.components, 1)]}
+
+    return occurrence_refs({"tree": visit(tree.root, tree.root.name)})
