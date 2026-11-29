@@ -72,15 +72,7 @@ export function listenForPartLinks(commands, page = window) {
   const receive = event => {
     const link = event.data;
     if (!link || link.documentId !== readDocumentId(page.location.pathname) || !validSelector(link.selector)) return;
-    // A short-link landing page requests a handoff before loading another full Viewer.
-    // Acknowledgement means the existing tab accepted the request, not that geometry
-    // resolution has completed. Ordinary broadcasts still use the original protocol.
-    if (link.type && (link.type !== "handoff" || typeof link.requestId !== "string" || !link.requestId)) return;
     commands.request({ documentId: link.documentId, selector: link.selector });
-    if (link.type === "handoff") {
-      channel?.postMessage({ type: "accepted", requestId: link.requestId });
-      try { page.focus?.(); } catch { /* the browser may refuse to raise a window */ }
-    }
   };
   channel?.addEventListener("message", receive);
   page.addEventListener("hashchange", read);

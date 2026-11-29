@@ -63,30 +63,3 @@ test("a link selects locally, preserves the private query, and delivers to match
     assert.notEqual(a.getSnapshot().selectReference.key, previous);
   } finally { stopA(); stopB(); stopC(); }
 });
-
-test("an existing viewer acknowledges a short-link handoff only for its own document", () => {
-  const messages = [];
-  let channel, focused = 0;
-  class Channel extends EventTarget {
-    constructor() { super(); channel = this; }
-    postMessage(data) { messages.push(data); }
-    close() {}
-  }
-  const page = new EventTarget();
-  page.location = { pathname: '/' + ID, search: '', hash: '' };
-  page.BroadcastChannel = Channel;
-  page.focus = () => { focused++; };
-  const commands = createPartLinkCommands(() => {});
-  const stop = listenForPartLinks(commands, page);
-  try {
-    const send = (documentId, requestId) => channel.dispatchEvent(new MessageEvent('message', {
-      data: { type: 'handoff', documentId, selector: 'spring', requestId }
-    }));
-    send(OTHER, 'wrong');
-    assert.deepEqual(messages, []);
-    send(ID, 'right');
-    assert.deepEqual(messages, [{ type: 'accepted', requestId: 'right' }]);
-    assert.equal(commands.getSnapshot().selectReference.selector, 'spring');
-    assert.equal(focused, 1);
-  } finally { stop(); }
-});

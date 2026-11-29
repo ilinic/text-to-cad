@@ -689,3 +689,12 @@ def build_occurrence_refs(tree: Any, count: int) -> list[str] | None:
             for at, component in enumerate(prototype.components, 1)]}
 
     return occurrence_refs({"tree": visit(tree.root, tree.root.name)})
+
+
+def reference_links(url: str, selectors: list[str]) -> list[dict[str, str]]:
+    """Use the document's existing signed page address; only its fragment varies."""
+    from urllib.parse import quote
+
+    base = url.partition("#")[0]
+    return [{"ref": ref, "url": base + "#select=" + quote(ref, safe="")}
+            for ref in selectors if ref]

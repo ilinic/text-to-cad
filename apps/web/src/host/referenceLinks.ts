@@ -1,6 +1,6 @@
 import type { PromptContext } from '@cad/core/prompt';
 
-/** Preserve original references in the prompt; append aliases for just its picks. */
+/** Keep the model's signed page address unchanged, varying only its selection fragment. */
 export async function referenceLinks(context: PromptContext): Promise<string[]> {
   const documents = new Map<string, Set<string>>();
   for (const part of context.parts) {
@@ -11,17 +11,20 @@ export async function referenceLinks(context: PromptContext): Promise<string[]> 
     for (const ref of part.reference.target.selectors) refs.add(ref);
     documents.set(id, refs);
   }
+  if (!documents.size) return [];
+  // Use the viewer's existing authenticated signed-link endpoint, not a separate registry.
+  const answer = await fetch('/api/v1/local/link', { cache: 'no-store' });
+  if (!answer.ok) return [];
+  const { link } = await answer.json() as { link?: string };
+  if (!link) return [];
   const rows: string[] = [];
   for (const [id, refs] of documents) {
-    const selected = [...refs];
-    for (let start = 0; start < selected.length; start += 128) {
-      const answer = await fetch('/api/v1/local/reference-links', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, refs: selected.slice(start, start + 128) })
-      });
-      if (!answer.ok) continue;
-      const result = await answer.json() as { links: { ref: string; url: string }[] };
-      for (const { ref, url } of result.links) rows.push(ref + ' -> ' + url);
+    const base = window.location.origin + '/' + id + '?token=' + encodeURIComponent(link);
+    for (const ref of refs) {
+      // Match Python urllib.parse.quote(..., safe=''), including Markdown delimiters.
+      const selector = encodeURIComponent(ref).replace(/[!'()*]/g,
+        character => '%' + character.charCodeAt(0).toString(16).toUpperCase());
+      rows.push(ref + ' -> ' + base + '#select=' + selector);
     }
   }
   return rows;

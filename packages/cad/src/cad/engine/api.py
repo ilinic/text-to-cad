@@ -1063,7 +1063,8 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
         return json.loads(found)
     if ref is not None:
         refs.parse(ref)  # refuse invalid refs before serving
-    ident = _ask({"op": "serve", "path": str(path)})["doc"]
+    served = _ask({"op": "serve", "path": str(path)})
+    ident = served["doc"]
     version = None
 
     def get(route: str, counted: Callable[[int, int, str], None] | None = None) -> Any:
@@ -1084,17 +1085,9 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
     structure = get("")
     if Path(str(structure.get("path", ""))).suffix.lower() in (".step", ".stp"):
         version = structure["version"]  # the rest of this inspection must describe the same STEP
-    def short_links(selectors: list[str]) -> dict[str, str]:
-        if not selectors:
-            return {}
-        try:
-            linked = {}
-            for start in range(0, len(selectors), 128):
-                answer = _ask({"op": "short_links", "id": ident, "refs": selectors[start:start + 128]})
-                linked.update({row["ref"]: row["url"] for row in answer.get("links") or []})
-            return linked
-        except (OSError, ValueError, EngineError):
-            return {}  # an older engine or unwritable state does not fail inspection
+    def object_links(selectors: list[str]) -> dict[str, str]:
+        url = served.get("url")
+        return {row["ref"]: row["url"] for row in refs.reference_links(url, selectors)} if url else {}
 
     if query in ("summary", "structure"):
         closure = structure.get("closure")
@@ -1107,7 +1100,7 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
         if object_refs is None:
             summary["objectLinksOmitted"] = True
         else:
-            summary["objectLinks"] = short_links(object_refs)
+            summary["objectLinks"] = object_links(object_refs)
         return {"summary": summary, "closure": closure}
     if ref is None:
         if not structure.get("closure"):
@@ -1136,7 +1129,7 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
         found.append({"ref": hit.ref, "path": hit.path, "part": prototype["name"],
                       "key": prototype["key"], "kind": hit.kind, "ordinal": hit.ordinal, "name": hit.name,
                       **refs.placed_facts(facts, matrix)})
-    linked = short_links([hit.ref for hit in hits if hit.kind != "vertex"])
+    linked = object_links([hit.ref for hit in hits if hit.kind != "vertex"])
     for row, hit in zip(found, hits):
         if hit.ref in linked:
             row["url"] = linked[hit.ref]

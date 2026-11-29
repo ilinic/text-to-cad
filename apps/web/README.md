@@ -8,17 +8,16 @@ model's id, or a file's id once a launcher (or the page itself) registers it, de
 the file's canonical path. `/` is the home: the library alone, the documents opened or built
 before. Python scripts are never documents. There is no hosted deployment.
 
-Object links use `/r/<short-id>`: a persistent alias for the engine's original CAD Reference,
-not a new geometry identity or an access credential. Open the normal model view once to establish
-the browser session. Builds and inspect provide short URLs automatically (up to 64 occurrences);
-`cad viewer --links ID` lists occurrences of an already built model without measuring. Browser
-Quick Edit includes short URLs for its selected model references. A link selects an occurrence,
-face or edge in the current document; missing or ambiguous references are refused.
-A short link first sends its selection to an already open matching Viewer over BroadcastChannel.
-If accepted, the landing tab attempts to close and the Viewer attempts to focus. If no Viewer
-answers, the model opens in that tab. Browser restrictions can prevent automatic focus or closure;
-in that case the landing tab stays lightweight and tells the user the selection was sent. Unnamed
-ordinal references are not stable across topology changes. Vertices are not selectable here.
+Object links keep the original signed document page URL, with a percent-encoded canonical
+CAD Reference in its `#select=` fragment. The path and query stay identical for the same
+document, so the Viewer can handle fragment changes without reloading geometry. Builds and
+inspect supply URLs automatically for small models (up to 64 occurrences);
+`cad viewer --links ID` lists all occurrences of an existing model without measuring.
+Browser Quick Edit adds ready URLs for its selected model references. There is no separate
+alias registry, redirect route or automatic tab closure. The browser or chat host controls
+whether a link opens a new tab. A link selects an occurrence, face or edge in the current
+document; missing or ambiguous references are refused. Unnamed ordinal references are not
+stable across topology changes. Vertices are not selectable here. Signed links are private.
 
 This app is the browser host of `@cad/ui/file-viewer`, not the owner of
 the shared CAD interface.

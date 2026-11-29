@@ -13,7 +13,6 @@ import hashlib
 import hmac
 import html
 import io
-import json
 import os
 import secrets
 import threading
@@ -130,51 +129,6 @@ def bounce_page(location):
     return ('<!doctype html><html><head><meta charset="utf-8"><meta name="referrer" content="no-referrer">'
             f'<meta http-equiv="refresh" content="0;url={target}"><title>CAD</title></head>'
             f'<body><a href="{target}">Open CAD</a></body></html>\n').encode('utf-8')
-
-
-def reference_handoff_page(destination):
-    """Offer a selection to a matching Viewer before opening a second full app.
-
-    The browser can deny focus or close for windows opened by external programs.
-    In that case this lightweight page keeps an explicit link to the model.
-    """
-    nonce = secrets.token_urlsafe(18)
-    # destination contains a validated UUID and percent-encoded selector. JSON
-    # is still escaped for a script element, and the anchor for an HTML attribute.
-    encoded = json.dumps(destination).replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')
-    target = html.escape(destination, quote=True)
-    script = """
-const target = TARGET;
-let channel, timer, settled = false;
-function openModel() {
-  if (settled) return;
-  settled = true;
-  clearTimeout(timer);
-  if (channel) channel.close();
-  location.replace(target);
-}
-try {
-  const url = new URL(target, location.origin);
-  const requestId = NONCE;
-  channel = new BroadcastChannel("text-to-cad-part-links-v1");
-  channel.addEventListener("message", event => {
-    if (settled || event.data?.type !== "accepted" || event.data.requestId !== requestId) return;
-    settled = true;
-    clearTimeout(timer);
-    channel.close();
-    document.getElementById("status").textContent = "Selection sent to the open CAD Viewer. You can close this tab.";
-    window.close();
-  });
-  timer = setTimeout(openModel, 450);
-  channel.postMessage({type: "handoff", requestId, documentId: url.pathname.slice(1),
-    selector: decodeURIComponent(url.hash.slice("#select=".length))});
-} catch { openModel(); }
-""".replace("TARGET", encoded).replace("NONCE", json.dumps(nonce))
-    body = ('<!doctype html><html><head><meta charset="utf-8"><meta name="referrer" content="no-referrer">'
-            '<title>CAD</title></head><body><p id="status">Opening CAD reference…</p>'
-            f'<a href="{target}">Open model here</a>'
-            f'<script nonce="{nonce}">{script}</script></body></html>')
-    return body.encode("utf-8"), f"default-src 'none'; script-src 'nonce-{nonce}'; frame-ancestors 'self'"
 
 
 class DocumentResponse:
@@ -455,17 +409,6 @@ class EngineApp:
         linked = named(request.query.get('token', ''))
         offered = {named(bearer), linked}
         session = saved if saved and standing(self.token, 'session', saved) == 'ok' else ''
-        # SameSite=Strict withholds the cookie on a link opened from another app.
-        # Bounce once without looking up the alias or granting access. The second,
-        # same-origin navigation still has to pass the normal credential gate.
-        if (_navigation(request) and request.path.startswith('/r/')
-                and request.header('sec-fetch-site') in ('cross-site', 'same-site')
-                and 'open' not in request.query and 'ok' not in offered):
-            from cad_server.engine.short_links import _ALIAS
-            if _ALIAS.fullmatch(request.path[3:]):
-                return response.send_bytes(200, bounce_page(request.path + '?open=1'),
-                                           'text/html; charset=utf-8', [('referrer-policy', 'no-referrer'),
-                                           ('content-security-policy', "default-src 'none'; frame-ancestors 'self'")])
         if 'ok' not in offered and not session:
             return self._refused(request, response, 'expired' in offered)
         if 'ok' not in offered and request.header('sec-fetch-site') not in ('', 'same-origin', 'none'):
@@ -538,33 +481,6 @@ class EngineApp:
             # Each page load renews it, and any request once it is a day old, so a tab left open
             # keeps it too: 30 days from the last use.
             response.also = (*response.also, self._session_cookie())
-        if request.method == 'GET' and request.path.startswith('/r/'):
-            from cad_server.engine.registry import current
-            from cad_server.engine.short_links import target
-
-            registry = current()
-            destination = target(registry.state, request.path[3:]) if registry is not None else None
-            if destination is None:
-                return response.send_json(404, {'error': 'CAD reference link not found'})
-            body, policy = reference_handoff_page(destination)
-            return response.send_bytes(200, body, 'text/html; charset=utf-8',
-                                       [('referrer-policy', 'no-referrer'),
-                                        ('content-security-policy', policy)])
-        if request.path == '/api/v1/local/reference-links' and request.method == 'POST':
-            from cad_server.engine.short_links import links
-
-            # This endpoint is past the normal Host and session gates; accept only
-            # JSON, not a cross-origin form submission.
-            if request.header('content-type').split(';')[0].strip().lower() != 'application/json':
-                return response.send_json(415, {'error': 'JSON required'})
-            try:
-                payload = json.loads(request.body())
-                ident = payload['id']
-                if not isinstance(ident, str) or not is_id(ident) or not (self.server.holds(ident) or self.server.file_of(ident)):
-                    raise ValueError('document not found')
-                return response.send_json(200, {'links': links(ident, payload['refs'], self.server.url)})
-            except (OSError, ValueError, TypeError, KeyError) as error:
-                return response.send_json(400, {'error': str(error)})
         if request.path == '/mcp' and self.session_factory is not None:
             return self.mcp().handle(request, response)
         if request.method == 'GET' and is_id(request.path[1:]) and self.server.holds(request.path[1:]):

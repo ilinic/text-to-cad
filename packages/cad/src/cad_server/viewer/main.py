@@ -97,7 +97,7 @@ def build_parser(prog=DEFAULT_PROG):
     parser.add_argument('--port', type=int, default=None, help='Pin this installation’s engine HTTP port.')
     parser.add_argument('--json', action='store_true', help='Print launch information without opening a browser.')
     parser.add_argument('--no-open', action='store_true', help='Print the URL without opening a browser.')
-    parser.add_argument('--links', action='store_true', help='Print short links for the document’s parts and assemblies.')
+    parser.add_argument('--links', action='store_true', help='Print viewer links for the document’s parts and assemblies.')
     parser.add_argument('--dist', default='', help='Built viewer client directory.')
     parser.add_argument('--api-only', action='store_true', help='Announce the engine for a Vite frontend, without its client build.')
     return parser
@@ -138,19 +138,14 @@ def main(argv=None, *, prog=DEFAULT_PROG):
         # The meshing pool starts with the first page, not with the engine (every build starts
         # that): started now, it warms while the browser opens. CAD_VIEWER_WARM=0 skips it.
         if object_links:
-            from cad.engine.refs import occurrence_refs
+            from cad.engine.refs import occurrence_refs, reference_links
             for document in answer.get('documents') or []:
                 ident = document['id']
                 read = request({'op': 'read', 'route': f'/api/doc/{ident}', 'fresh': True})
                 if not read or not 200 <= read.get('status', 0) < 300:
                     raise ValueError('could not read the document structure')
                 selectors = occurrence_refs(json.loads(read['body']), limit=None) or []
-                document['links'] = []
-                for start in range(0, len(selectors), 128):
-                    result = request({'op': 'short_links', 'id': ident, 'refs': selectors[start:start + 128]})
-                    if not result or not result.get('ok'):
-                        raise ValueError('could not issue short reference links')
-                    document['links'].extend(result['links'])
+                document['links'] = reference_links(document['url'], selectors)
         elif os.environ.get('CAD_VIEWER_WARM', '').strip() != '0':
             request({'op': 'warm'})
     except (OSError, ValueError, Failure) as error:

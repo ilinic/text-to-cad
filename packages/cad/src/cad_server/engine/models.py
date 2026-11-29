@@ -214,12 +214,9 @@ class Models:
                     if object_refs is None:
                         report["objectLinksOmitted"] = True
                     elif object_refs:
-                        from .short_links import links
+                        from cad.engine.refs import reference_links
 
-                        try:
-                            report["objectLinks"] = links(ident, object_refs, server.url)
-                        except (OSError, ValueError):
-                            report["objectLinksOmitted"] = True
+                        report["objectLinks"] = reference_links(report["url"], object_refs)
                 if (report.get("cache") or {}).get("unreadable"):
                     self.cache.remove(ident)  # this build found its cache file broken: the idle save writes it again
                 self.cache.touch(ident)
